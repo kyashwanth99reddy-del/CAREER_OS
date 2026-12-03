@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion, useReducedMotion} from 'motion/react';
 import {
   INITIAL_ACTIONS,
@@ -14,6 +14,7 @@ import type {
   RoadmapState,
   WorkspaceSection,
 } from './types/career';
+import {buildNotifications, type OsNotification} from './utils/careerMetrics';
 import {Sidebar} from './components/Sidebar';
 import {TopBar} from './components/TopBar';
 import {OverviewView} from './components/OverviewView';
@@ -24,9 +25,13 @@ import {RoadmapView} from './components/RoadmapView';
 import {AddApplicationModal} from './components/AddApplicationModal';
 import {ProfileModal} from './components/ProfileModal';
 import {CommandPalette} from './components/CommandPalette';
+import {ToastContainer, type ToastMessage} from './components/ToastContainer';
+import {CareerOsLogo} from './components/CareerOsLogo';
 
 const STORAGE_KEY = 'careeros_workspace_v1';
 const THEME_KEY = 'careeros_theme_v1';
+const SIDEBAR_KEY = 'careeros_sidebar_collapsed_v1';
+const PRACTICE_KEY = 'careeros_practiced_count_v1';
 
 interface PersistedWorkspace {
   profile: ResumeProfile;
@@ -70,9 +75,39 @@ function loadTheme(): 'dark' | 'light' {
   return 'dark';
 }
 
+function loadBoolFlag(key: string, fallback: boolean): boolean {
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored === 'true') return true;
+    if (stored === 'false') return false;
+  } catch {
+    // Ignore
+  }
+  return fallback;
+}
+
+function loadNumberFlag(key: string, fallback: number): number {
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored !== null) {
+      const parsed = Number(stored);
+      if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  return fallback;
+}
+
 export default function App() {
   const [initial] = useState<PersistedWorkspace>(() => loadWorkspace());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => loadTheme());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
+    loadBoolFlag(SIDEBAR_KEY, false)
+  );
+  const [practicedCount, setPracticedCount] = useState<number>(() =>
+    loadNumberFlag(PRACTICE_KEY, 1)
+  );
   const shouldReduceMotion = useReducedMotion();
 
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('overview');
@@ -94,6 +129,23 @@ export default function App() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const notify = useCallback(
+    (title: string, tone: 'success' | 'info' | 'error' = 'info') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), {id, title, tone}]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3200);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -108,6 +160,22 @@ export default function App() {
       // Ignore storage errors
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, String(sidebarCollapsed));
+    } catch {
+      // Ignore
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PRACTICE_KEY, String(practicedCount));
+    } catch {
+      // Ignore
+    }
+  }, [practicedCount]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -134,6 +202,31 @@ export default function App() {
     }
   }, [profile, applications, actions, roadmap]);
 
+  const notifications = useMemo(
+    () => buildNotifications(applications, actions),
+    [applications, actions]
+  );
+
+  const handleMarkAllRead = () => {
+    setReadNotificationIds(notifications.map((n) => n.id));
+  };
+
+  const handleSelectNotification = (notif: OsNotification) => {
+    setReadNotificationIds((prev) =>
+      prev.includes(notif.id) ? prev : [...prev, notif.id]
+    );
+    if (notif.appId && notif.section === 'pipeline') {
+      setSelectedPipelineAppId(notif.appId);
+      setPipelineStageFilter('All');
+      setActiveSection('pipeline');
+    } else if (notif.appId && notif.section === 'interview') {
+      setPreselectedAppId(notif.appId);
+      setActiveSection('interview');
+    } else {
+      setActiveSection(notif.section);
+    }
+  };
+
   const handleAddApplication = (newApp: Omit<JobApplication, 'id'>) => {
     const created: JobApplication = {
       ...newApp,
@@ -143,6 +236,7 @@ export default function App() {
     setSelectedPipelineAppId(created.id);
     setPipelineStageFilter('All');
     setActiveSection('pipeline');
+    notify(`Added ${created.company} to pipeline`, 'success');
   };
 
   const handleUpdateApplication = (
@@ -174,6 +268,7 @@ export default function App() {
       completed: false,
     };
     setActions((prev) => [created, ...prev]);
+    notify('Added task to Priority Action Queue', 'success');
   };
 
   const handleDeleteAction = (id: string) => {
@@ -182,6 +277,17 @@ export default function App() {
 
   const handleUpdateProfile = (updates: Partial<ResumeProfile>) => {
     setProfile((prev) => ({...prev, ...updates}));
+  };
+
+  const handleAddSkillFromRoadmap = (skill: string) => {
+    const trimmed = skill.trim();
+    if (!trimmed) return;
+    setProfile((prev) => {
+      if (prev.skills.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+        return prev;
+      }
+      return {...prev, skills: [...prev.skills, trimmed]};
+    });
   };
 
   const handleUpdateRoadmap = (updates: Partial<RoadmapState>) => {
@@ -204,11 +310,15 @@ export default function App() {
     setRoadmap(INITIAL_ROADMAP);
     setSelectedPipelineAppId(INITIAL_APPLICATIONS[0]?.id ?? null);
     setPipelineStageFilter('All');
+    setPracticedCount(1);
+    setReadNotificationIds([]);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(PRACTICE_KEY);
     } catch {
       // Ignore
     }
+    notify('Workspace reset to demo baseline', 'info');
   };
 
   const handleInspectFromOverview = (appId: string) => {
@@ -233,7 +343,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#050811] text-slate-900 dark:text-slate-100 os-grid-bg relative">
+    <div className="min-h-screen flex bg-[#F6F5F1] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 os-grid-bg relative">
       <Sidebar
         activeSection={activeSection}
         onSelectSection={(sec) => {
@@ -245,27 +355,30 @@ export default function App() {
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         onEditProfile={() => setProfileModalOpen(true)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="flex-1 min-w-0 flex flex-col relative">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none fixed inset-0 lg:left-64 flex items-center justify-center overflow-hidden z-0"
-        >
-          <span className="font-display font-bold tracking-tight text-[clamp(4.5rem,14vw,11rem)] text-slate-900/[0.03] dark:text-white/[0.03] -rotate-12 whitespace-nowrap">
-            CareerOS
-          </span>
-        </div>
-
         <TopBar
           activeSection={activeSection}
+          profile={profile}
+          theme={theme}
+          notifications={notifications}
+          readNotificationIds={readNotificationIds}
+          onMarkAllRead={handleMarkAllRead}
+          onSelectNotification={handleSelectNotification}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenProfileModal={() => setProfileModalOpen(true)}
+          onResetWorkspace={handleResetWorkspace}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onOpenAddApplication={() => setAddModalOpen(true)}
         />
 
-        <main className="relative z-10 flex-1 px-4 sm:px-8 py-8 max-w-7xl w-full mx-auto">
+        <main className="relative z-10 flex-1 px-4 sm:px-8 py-8 max-w-7xl w-full mx-auto flex flex-col justify-between">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeSection}
@@ -280,6 +393,7 @@ export default function App() {
                   applications={applications}
                   actions={actions}
                   roadmap={roadmap}
+                  practicedCount={practicedCount}
                   onToggleAction={handleToggleAction}
                   onAddAction={handleAddAction}
                   onDeleteAction={handleDeleteAction}
@@ -303,6 +417,7 @@ export default function App() {
                   onOpenAddModal={() => setAddModalOpen(true)}
                   onStartResumeTailor={handleStartResumeTailor}
                   onStartInterviewPrep={handleStartInterviewPrep}
+                  onNotify={notify}
                 />
               )}
 
@@ -312,6 +427,7 @@ export default function App() {
                   applications={applications}
                   preselectedAppId={preselectedAppId}
                   onUpdateProfile={handleUpdateProfile}
+                  onNotify={notify}
                 />
               )}
 
@@ -319,7 +435,11 @@ export default function App() {
                 <InterviewLabView
                   applications={applications}
                   profile={profile}
+                  roadmap={roadmap}
+                  practicedCount={practicedCount}
                   preselectedAppId={preselectedAppId}
+                  onRecordPractice={() => setPracticedCount((prev) => prev + 1)}
+                  onNotify={notify}
                 />
               )}
 
@@ -330,10 +450,40 @@ export default function App() {
                   roadmap={roadmap}
                   onUpdateRoadmap={handleUpdateRoadmap}
                   onToggleMilestone={handleToggleMilestone}
+                  onAddSkill={handleAddSkillFromRoadmap}
+                  onNotify={notify}
                 />
               )}
             </motion.div>
           </AnimatePresence>
+
+          {/* Editorial Brand Colophon Footer */}
+          <footer className="mt-14 pt-6 border-t border-zinc-200 dark:border-zinc-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="flex items-center gap-2.5">
+              <CareerOsLogo className="h-4 w-4" />
+              <span className="font-editorial font-medium text-zinc-800 dark:text-zinc-200">
+                CareerOS
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Career Operating System</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                className="hover:text-zinc-950 dark:hover:text-zinc-200 transition-colors"
+              >
+                Command Palette (⌘K)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProfileModalOpen(true)}
+                className="hover:text-zinc-950 dark:hover:text-zinc-200 transition-colors"
+              >
+                Profile Settings
+              </button>
+            </div>
+          </footer>
         </main>
       </div>
 
@@ -360,9 +510,14 @@ export default function App() {
         isOpen={profileModalOpen}
         profile={profile}
         onClose={() => setProfileModalOpen(false)}
-        onSave={handleUpdateProfile}
+        onSave={(updates) => {
+          handleUpdateProfile(updates);
+          notify('Updated career profile', 'success');
+        }}
         onResetWorkspace={handleResetWorkspace}
       />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

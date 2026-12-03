@@ -113,7 +113,7 @@ export function CommandPalette({
       {
         id: 'act-theme',
         group: 'Actions',
-        label: theme === 'dark' ? 'Switch to Daylight Theme' : 'Switch to Obsidian Theme',
+        label: theme === 'dark' ? 'Switch to Swiss Paper Theme' : 'Switch to Obsidian Theme',
         hint: 'Appearance',
         icon: theme === 'dark' ? Sun : Moon,
         onExecute: onToggleTheme,
@@ -205,31 +205,31 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="CareerOS Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] p-4 bg-slate-950/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] p-4 bg-zinc-950/65 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-2xl overflow-hidden"
+        className="w-full max-w-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
-          <Search className="h-4 w-4 text-slate-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800">
+          <Search className="h-4 w-4 text-zinc-400 shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to workspace, role, or AI action..."
-            className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none"
           />
-          <kbd className="text-[11px] font-mono text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5">
+          <kbd className="text-[11px] font-mono text-zinc-400 dark:text-zinc-500 border border-zinc-200 dark:border-zinc-700 rounded px-1.5 py-0.5">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-80 overflow-y-auto py-2">
           {filtered.length === 0 ? (
-            <p className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            <p className="px-4 py-8 text-center text-xs text-zinc-500 dark:text-zinc-400">
               No matching commands or roles found.
             </p>
           ) : (
@@ -247,8 +247,8 @@ export function CommandPalette({
                   }}
                   className={`w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left transition-colors ${
                     isSelected
-                      ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-900 dark:text-blue-100'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      ? 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-white'
+                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -256,13 +256,13 @@ export function CommandPalette({
                       className={`h-4 w-4 shrink-0 ${
                         isSelected
                           ? 'text-blue-600 dark:text-blue-400'
-                          : 'text-slate-400 dark:text-slate-500'
+                          : 'text-zinc-400 dark:text-zinc-500'
                       }`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{item.label}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
                         {item.group} · {item.hint}
                       </p>
                     </div>

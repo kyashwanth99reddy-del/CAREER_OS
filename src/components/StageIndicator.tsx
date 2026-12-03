@@ -36,14 +36,14 @@ export function StageIndicator({stage}: StageIndicatorProps) {
       );
     case 'Saved':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
           <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Saved</span>
         </span>
       );
     case 'Archived':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
           <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Archived</span>
         </span>

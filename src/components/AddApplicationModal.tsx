@@ -1,5 +1,6 @@
 import {useEffect, useState, type FormEvent} from 'react';
 import {X} from 'lucide-react';
+import {motion, useReducedMotion} from 'motion/react';
 import type {ApplicationStage, JobApplication, WorkMode} from '../types/career';
 import {STAGE_ORDER} from '../utils/formatters';
 
@@ -10,6 +11,7 @@ interface AddApplicationModalProps {
 }
 
 export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationModalProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [company, setCompany] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [location, setLocation] = useState('San Francisco, CA');
@@ -65,20 +67,27 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
   };
 
   const inputClass =
-    'w-full bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-600 dark:focus:border-blue-400';
+    'w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-md px-3 py-2 text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500';
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-app-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/70 backdrop-blur-xs"
+      onClick={onClose}
     >
-      <div className="bg-white dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700/80 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <motion.div
+        initial={shouldReduceMotion ? false : {opacity: 0, scale: 0.97, y: 8}}
+        animate={{opacity: 1, scale: 1, y: 0}}
+        transition={{duration: 0.16, ease: [0.16, 1, 0.3, 1]}}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl"
+      >
+        <div className="px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <h2
             id="add-app-title"
-            className="font-display text-lg font-semibold text-slate-900 dark:text-white"
+            className="font-editorial text-xl font-medium text-zinc-950 dark:text-white"
           >
             Add Target Application
           </h2>
@@ -86,7 +95,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg focus-visible:outline-2 focus-visible:outline-blue-500"
+            className="p-2 text-zinc-400 hover:text-zinc-950 dark:hover:text-white rounded-md"
           >
             <X className="h-4 w-4" />
           </button>
@@ -95,7 +104,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Company
               </label>
               <input
@@ -108,7 +117,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Role Title
               </label>
               <input
@@ -124,7 +133,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Stage
               </label>
               <select
@@ -140,7 +149,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Work Mode
               </label>
               <select
@@ -154,7 +163,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Location
               </label>
               <input
@@ -168,7 +177,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Base Salary ($)
               </label>
               <input
@@ -181,7 +190,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Annual Equity ($)
               </label>
               <input
@@ -194,7 +203,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Annual Bonus ($)
               </label>
               <input
@@ -210,7 +219,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Next Action
               </label>
               <input
@@ -221,7 +230,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Target Date
               </label>
               <input
@@ -234,8 +243,8 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Job Description (used for AI fit analysis & resume tailoring)
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Job Description (used for role-fit scoring &amp; AI tailoring)
             </label>
             <textarea
               rows={4}
@@ -247,7 +256,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
               Posting URL (optional)
             </label>
             <input
@@ -259,23 +268,23 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-sm font-medium text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 rounded-md transition-colors whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-sm font-semibold text-white dark:text-zinc-950 bg-zinc-950 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white rounded-md transition-colors whitespace-nowrap"
             >
               Save Application
             </button>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 }
