@@ -1,0 +1,6 @@
+{
+  "name": "CareerOS",
+  "description": "An AI-powered Career Operating System for managing job pipelines, tailoring resumes, rehearsing interviews, and planning career growth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
