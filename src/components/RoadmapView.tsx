@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {AlertCircle, Check, Plus, Sparkles} from 'lucide-react';
 import type {
   JobApplication,
@@ -42,6 +42,10 @@ export function RoadmapView({
   const [selectedPhase, setSelectedPhase] = useState<string>('All');
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTargetRoleInput(profile.targetRole);
+  }, [profile.targetRole]);
 
   const phases = useMemo(() => {
     const map = new Map<string, {phase: string; total: number; done: number; timeframe: string}>();
@@ -283,7 +287,15 @@ export function RoadmapView({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 border border-zinc-200 dark:border-zinc-800 rounded-md divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
+          <div
+            className={`grid grid-cols-1 ${
+              phases.length === 1
+                ? ''
+                : phases.length === 2
+                  ? 'md:grid-cols-2'
+                  : 'md:grid-cols-3'
+            } border border-zinc-200 dark:border-zinc-800 rounded-md divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-zinc-800 overflow-hidden`}
+          >
             {phases.map((p, idx) => {
               const pct = p.total > 0 ? Math.round((p.done / p.total) * 100) : 0;
               const isSelected = selectedPhase === p.phase;

@@ -37,6 +37,22 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
 
   if (!isOpen) return null;
 
+  const resetForm = () => {
+    setCompany('');
+    setRoleTitle('');
+    setLocation('San Francisco, CA');
+    setWorkMode('Hybrid');
+    setStage('Saved');
+    setCompensationBase('220000');
+    setCompensationEquity('100000');
+    setCompensationBonus('0');
+    setNextAction('Tailor resume & submit application');
+    setNextActionDate('2026-12-10');
+    setUrl('');
+    setJobDescription('');
+    setNotes('');
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!company.trim() || !roleTitle.trim()) return;
@@ -47,9 +63,9 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
       location: location.trim() || 'Remote',
       workMode,
       stage,
-      compensationBase: Number(compensationBase) || 0,
-      compensationEquity: Number(compensationEquity) || 0,
-      compensationBonus: Number(compensationBonus) || 0,
+      compensationBase: Math.max(0, Number(compensationBase) || 0),
+      compensationEquity: Math.max(0, Number(compensationEquity) || 0),
+      compensationBonus: Math.max(0, Number(compensationBonus) || 0),
       appliedDate: new Date().toISOString().slice(0, 10),
       nextAction: nextAction.trim(),
       nextActionDate,
@@ -58,11 +74,7 @@ export function AddApplicationModal({isOpen, onClose, onSave}: AddApplicationMod
       notes: notes.trim(),
     });
 
-    setCompany('');
-    setRoleTitle('');
-    setJobDescription('');
-    setNotes('');
-    setUrl('');
+    resetForm();
     onClose();
   };
 

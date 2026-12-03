@@ -56,10 +56,16 @@ export function ResumeStudioView({
   const [appliedBullets, setAppliedBullets] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
-    if (preselectedAppId) {
+    if (preselectedAppId && applications.some((a) => a.id === preselectedAppId)) {
       setTargetAppId(preselectedAppId);
     }
-  }, [preselectedAppId]);
+  }, [preselectedAppId, applications]);
+
+  useEffect(() => {
+    if (targetAppId !== 'custom' && !applications.some((a) => a.id === targetAppId)) {
+      setTargetAppId(applications[0]?.id || 'custom');
+    }
+  }, [applications, targetAppId]);
 
   const selectedApp =
     targetAppId !== 'custom'
@@ -101,7 +107,12 @@ export function ResumeStudioView({
 
   const handleAddSkill = (skillToAdd?: string) => {
     const trimmed = (skillToAdd ?? newSkill).trim();
-    if (!trimmed || profile.skills.includes(trimmed)) return;
+    if (
+      !trimmed ||
+      profile.skills.some((s) => s.toLowerCase() === trimmed.toLowerCase())
+    ) {
+      return;
+    }
     onUpdateProfile({skills: [...profile.skills, trimmed]});
     if (!skillToAdd) setNewSkill('');
     onNotify?.(`Added "${trimmed}" to Core Capabilities`, 'success');
@@ -180,8 +191,12 @@ export function ResumeStudioView({
     originalText: string,
     tailoredText: string
   ) => {
+    if (appliedBullets[index]) return;
     const updated = profile.experiences.map((exp) => {
       if (exp.id !== experienceId) return exp;
+      if (exp.bullets.some((b) => b.trim() === tailoredText.trim())) {
+        return exp;
+      }
       const matchIdx = exp.bullets.findIndex(
         (b) => b.trim() === originalText.trim()
       );
@@ -622,7 +637,12 @@ ${profile.experiences
                   </label>
                   <select
                     value={targetAppId}
-                    onChange={(e) => setTargetAppId(e.target.value)}
+                    onChange={(e) => {
+                      setTargetAppId(e.target.value);
+                      setResult(null);
+                      setError(null);
+                      setAppliedBullets({});
+                    }}
                     className={inputClass}
                   >
                     {applications.map((app) => (
@@ -840,6 +860,7 @@ ${profile.experiences
                           </span>
                           <button
                             type="button"
+                            disabled={Boolean(appliedBullets[idx])}
                             onClick={() =>
                               handleApplyRewrite(
                                 idx,
@@ -848,7 +869,7 @@ ${profile.experiences
                                 rw.tailored
                               )
                             }
-                            className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                            className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline disabled:opacity-60 disabled:no-underline whitespace-nowrap"
                           >
                             {appliedBullets[idx] ? 'Applied' : 'Apply bullet'}
                           </button>

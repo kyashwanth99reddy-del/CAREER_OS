@@ -127,7 +127,12 @@ export function OverviewView({
     return activeApps
       .filter((a) => a.stage === 'Interviewing' || a.stage === 'Offer' || Boolean(a.nextActionDate))
       .slice()
-      .sort((a, b) => a.nextActionDate.localeCompare(b.nextActionDate))
+      .sort((a, b) => {
+        if (!a.nextActionDate && !b.nextActionDate) return 0;
+        if (!a.nextActionDate) return 1;
+        if (!b.nextActionDate) return -1;
+        return a.nextActionDate.localeCompare(b.nextActionDate);
+      })
       .slice(0, 4);
   }, [activeApps]);
 
@@ -449,42 +454,48 @@ export function OverviewView({
             <CalendarClock className="h-4 w-4 text-zinc-400" aria-hidden="true" />
           </div>
 
-          <ol className="space-y-3.5">
-            {upcomingTimeline.map((app) => (
-              <li
-                key={app.id}
-                className="flex items-start justify-between gap-3 pb-3 border-b last:border-b-0 last:pb-0 border-zinc-100 dark:border-zinc-800/80"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
-                    {app.company} · {app.stage}
-                  </p>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 line-clamp-2">
-                    {app.nextAction || app.roleTitle}
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onInspectApplication(app.id)}
-                      className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
-                    >
-                      Inspect
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onStartInterviewPrep(app.id)}
-                      className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
-                    >
-                      Prep Round
-                    </button>
+          {upcomingTimeline.length === 0 ? (
+            <p className="py-4 text-xs text-zinc-500 dark:text-zinc-400">
+              No upcoming rounds or deadlines scheduled.
+            </p>
+          ) : (
+            <ol className="space-y-3.5">
+              {upcomingTimeline.map((app) => (
+                <li
+                  key={app.id}
+                  className="flex items-start justify-between gap-3 pb-3 border-b last:border-b-0 last:pb-0 border-zinc-100 dark:border-zinc-800/80"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
+                      {app.company} · {app.stage}
+                    </p>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5 line-clamp-2">
+                      {app.nextAction || app.roleTitle}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onInspectApplication(app.id)}
+                        className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                      >
+                        Inspect
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStartInterviewPrep(app.id)}
+                        className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+                      >
+                        Prep Round
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <span className="font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
-                  {formatShortDate(app.nextActionDate)}
-                </span>
-              </li>
-            ))}
-          </ol>
+                  <span className="font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">
+                    {formatShortDate(app.nextActionDate)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
 
         {/* Priority Action Queue */}
@@ -591,40 +602,46 @@ export function OverviewView({
             </p>
           </div>
 
-          <ul className="space-y-3">
-            {activityFeed.map((entry) => (
-              <li
-                key={entry.id}
-                className="pb-3 border-b last:border-b-0 last:pb-0 border-zinc-100 dark:border-zinc-800/80"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (entry.appId && entry.targetSection === 'pipeline') {
-                      onInspectApplication(entry.appId);
-                    } else if (entry.appId && entry.targetSection === 'interview') {
-                      onStartInterviewPrep(entry.appId);
-                    } else {
-                      onNavigate(entry.targetSection);
-                    }
-                  }}
-                  className="w-full text-left group"
+          {activityFeed.length === 0 ? (
+            <p className="py-4 text-xs text-zinc-500 dark:text-zinc-400">
+              No recent workspace activity yet.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {activityFeed.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="pb-3 border-b last:border-b-0 last:pb-0 border-zinc-100 dark:border-zinc-800/80"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
-                      {entry.title}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (entry.appId && entry.targetSection === 'pipeline') {
+                        onInspectApplication(entry.appId);
+                      } else if (entry.appId && entry.targetSection === 'interview') {
+                        onStartInterviewPrep(entry.appId);
+                      } else {
+                        onNavigate(entry.targetSection);
+                      }
+                    }}
+                    className="w-full text-left group"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                        {entry.title}
+                      </p>
+                      <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 shrink-0 tabular-nums">
+                        {entry.dateLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
+                      {entry.detail}
                     </p>
-                    <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500 shrink-0 tabular-nums">
-                      {entry.dateLabel}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
-                    {entry.detail}
-                  </p>
-                </button>
-              </li>
-            ))}
-          </ul>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>

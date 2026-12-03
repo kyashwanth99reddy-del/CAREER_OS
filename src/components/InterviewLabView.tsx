@@ -83,10 +83,10 @@ export function InterviewLabView({
   const [history, setHistory] = useState<PracticeHistoryEntry[]>([]);
 
   useEffect(() => {
-    if (preselectedAppId) {
+    if (preselectedAppId && applications.some((a) => a.id === preselectedAppId)) {
       setSelectedAppId(preselectedAppId);
     }
-  }, [preselectedAppId]);
+  }, [preselectedAppId, applications]);
 
   const activeApp =
     applications.find((a) => a.id === selectedAppId) ?? applications[0] ?? null;
@@ -277,7 +277,13 @@ export function InterviewLabView({
             </label>
             <select
               value={activeApp?.id || ''}
-              onChange={(e) => setSelectedAppId(e.target.value)}
+              onChange={(e) => {
+                setSelectedAppId(e.target.value);
+                setPrepData(null);
+                setPrepError(null);
+                setFeedback(null);
+                setFeedbackError(null);
+              }}
               className={inputClass}
             >
               {applications.length === 0 ? (

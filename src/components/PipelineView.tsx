@@ -73,7 +73,7 @@ export function PipelineView({
   const [sortBy, setSortBy] = useState<SortOption>('date');
   const [searchQuery, setSearchQuery] = useState('');
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('table');
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzingAppId, setAnalyzingAppId] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [copiedOutreach, setCopiedOutreach] = useState(false);
 
@@ -108,12 +108,22 @@ export function PipelineView({
           computeRoleFitMetrics(a, profile).matchPct
         );
       }
+      if (!a.nextActionDate && !b.nextActionDate) return 0;
+      if (!a.nextActionDate) return 1;
+      if (!b.nextActionDate) return -1;
       return a.nextActionDate.localeCompare(b.nextActionDate);
     });
   }, [applications, stageFilter, workModeFilter, sortBy, searchQuery, profile]);
 
   const selectedApp =
     applications.find((a) => a.id === selectedAppId) ?? filteredApps[0] ?? null;
+
+  const isSelectedAppAnalyzing = Boolean(selectedApp && analyzingAppId === selectedApp.id);
+
+  useEffect(() => {
+    setCopiedOutreach(false);
+    setAnalysisError(null);
+  }, [selectedApp?.id]);
 
   const selectedFit = useMemo(
     () => (selectedApp ? computeRoleFitMetrics(selectedApp, profile) : null),
@@ -126,7 +136,7 @@ export function PipelineView({
       return;
     }
 
-    setIsAnalyzing(true);
+    setAnalyzingAppId(app.id);
     setAnalysisError(null);
 
     try {
@@ -154,7 +164,7 @@ export function PipelineView({
         err instanceof Error ? err.message : 'Unable to analyze role alignment.'
       );
     } finally {
-      setIsAnalyzing(false);
+      setAnalyzingAppId((prev) => (prev === app.id ? null : prev));
     }
   };
 
@@ -346,7 +356,11 @@ export function PipelineView({
                     e.preventDefault();
                     setDragOverStage(stage);
                   }}
-                  onDragLeave={() => setDragOverStage(null)}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setDragOverStage((prev) => (prev === stage ? null : prev));
+                    }
+                  }}
                   onDrop={(e) => handleDropOnStage(e, stage)}
                   className={`bg-white dark:bg-[#111114] border rounded-lg overflow-hidden transition-colors min-h-[280px] ${
                     isDropTarget
@@ -543,11 +557,11 @@ export function PipelineView({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {selectedApp.url && (
+                  {/^https?:\/\//i.test(selectedApp.url) && (
                     <a
                       href={selectedApp.url}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       aria-label="Open job posting"
                       className="p-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-md transition-colors"
                     >
@@ -672,12 +686,12 @@ export function PipelineView({
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
-                  disabled={isAnalyzing}
+                  disabled={isSelectedAppAnalyzing}
                   onClick={() => handleAnalyzeRole(selectedApp)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white dark:text-zinc-950 bg-zinc-950 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isAnalyzing ? 'Analyzing Fit...' : 'Analyze Role Fit'}</span>
+                  <span>{isSelectedAppAnalyzing ? 'Analyzing Fit...' : 'Analyze Role Fit'}</span>
                 </button>
 
                 <button
@@ -707,7 +721,7 @@ export function PipelineView({
                 </div>
               )}
 
-              {isAnalyzing && (
+              {isSelectedAppAnalyzing && (
                 <div className="space-y-3 pt-2 animate-pulse" aria-label="Loading analysis">
                   <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-3/4" />
                   <div className="h-3 bg-zinc-100 dark:bg-zinc-800/70 rounded w-full" />
@@ -715,7 +729,7 @@ export function PipelineView({
                 </div>
               )}
 
-              {!isAnalyzing && selectedApp.analysis && (
+              {!isSelectedAppAnalyzing && selectedApp.analysis && (
                 <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
                   <div className="flex items-center justify-between">
                     <h4 className="font-editorial text-base font-medium text-zinc-950 dark:text-white">

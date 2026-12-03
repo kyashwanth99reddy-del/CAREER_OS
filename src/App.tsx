@@ -46,11 +46,30 @@ function loadWorkspace(): PersistedWorkspace {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PersistedWorkspace>;
       if (parsed.profile && Array.isArray(parsed.applications)) {
+        const safeProfile: ResumeProfile = {
+          ...INITIAL_RESUME_PROFILE,
+          ...parsed.profile,
+          skills: Array.isArray(parsed.profile.skills)
+            ? parsed.profile.skills
+            : INITIAL_RESUME_PROFILE.skills,
+          experiences: Array.isArray(parsed.profile.experiences)
+            ? parsed.profile.experiences
+            : INITIAL_RESUME_PROFILE.experiences,
+        };
+        const safeRoadmap: RoadmapState = parsed.roadmap
+          ? {
+              ...INITIAL_ROADMAP,
+              ...parsed.roadmap,
+              milestones: Array.isArray(parsed.roadmap.milestones)
+                ? parsed.roadmap.milestones
+                : INITIAL_ROADMAP.milestones,
+            }
+          : INITIAL_ROADMAP;
         return {
-          profile: parsed.profile,
+          profile: safeProfile,
           applications: parsed.applications,
           actions: Array.isArray(parsed.actions) ? parsed.actions : INITIAL_ACTIONS,
-          roadmap: parsed.roadmap ?? INITIAL_ROADMAP,
+          roadmap: safeRoadmap,
         };
       }
     }
@@ -250,6 +269,8 @@ export default function App() {
 
   const handleDeleteApplication = (id: string) => {
     setApplications((prev) => prev.filter((app) => app.id !== id));
+    setSelectedPipelineAppId((prev) => (prev === id ? null : prev));
+    setPreselectedAppId((prev) => (prev === id ? null : prev));
   };
 
   const handleToggleAction = (id: string) => {
@@ -310,6 +331,7 @@ export default function App() {
     setRoadmap(INITIAL_ROADMAP);
     setSelectedPipelineAppId(INITIAL_APPLICATIONS[0]?.id ?? null);
     setPipelineStageFilter('All');
+    setPreselectedAppId(null);
     setPracticedCount(1);
     setReadNotificationIds([]);
     try {

@@ -1,7 +1,7 @@
 import {useMemo, useState} from 'react';
 import type {ApplicationStage, JobApplication, ResumeProfile} from '../types/career';
 import {formatCurrencyCompact, getTotalCompensation} from '../utils/formatters';
-import type {WeeklyActivityPoint} from '../utils/careerMetrics';
+import {containsTerm, type WeeklyActivityPoint} from '../utils/careerMetrics';
 
 interface PipelineStageFlowProps {
   applications: JobApplication[];
@@ -443,12 +443,12 @@ export function SkillCapabilityRadar({
       .toLowerCase();
 
     const pVals = AXES.map((axis) => {
-      const hits = axis.keywords.filter((k) => profileCorpus.includes(k)).length;
+      const hits = axis.keywords.filter((k) => containsTerm(profileCorpus, k)).length;
       return Math.min(1, Math.max(0.25, hits / 4));
     });
 
     const dVals = AXES.map((axis) => {
-      const hits = axis.keywords.filter((k) => demandCorpus.includes(k)).length;
+      const hits = axis.keywords.filter((k) => containsTerm(demandCorpus, k)).length;
       return Math.min(1, Math.max(0.25, hits / 4));
     });
 
@@ -653,7 +653,7 @@ export function KeywordCoverageRing({
   sublabel = 'Target JD terms matched in profile',
 }: KeywordCoverageRingProps) {
   const safeTotal = Math.max(total, 1);
-  const ratio = Math.min(1, matched / safeTotal);
+  const ratio = Math.max(0, Math.min(1, matched / safeTotal));
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - ratio);
@@ -776,7 +776,7 @@ export function CompensationSpectrum({
                 <div style={{width: `${eqPct}%`}} className="bg-zinc-400 dark:bg-zinc-500 h-full transition-all duration-200" />
                 <div style={{width: `${bonusPct}%`}} className="bg-emerald-600 dark:bg-emerald-500 h-full transition-all duration-200" />
                 <div
-                  style={{left: `${targetPct}%`}}
+                  style={{left: `clamp(0px, calc(${targetPct}% - 1px), calc(100% - 2px))`}}
                   className="absolute top-0 bottom-0 w-0.5 bg-zinc-950 dark:bg-white"
                   title={`Target: ${formatCurrencyCompact(targetComp)}`}
                 />

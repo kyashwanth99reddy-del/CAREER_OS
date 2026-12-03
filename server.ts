@@ -28,18 +28,72 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-function handleGeminiError(res: Response, err: unknown) {
-  const message =
+function extractErrorInfo(err: unknown): {message: string; statusCode?: number} {
+  const rawMessage =
     err instanceof Error ? err.message : 'Unexpected server error while calling Gemini API.';
+
+  // Gemini SDK sometimes wraps JSON error payloads inside Error.message
+  const jsonStart = rawMessage.indexOf('{');
+  if (jsonStart !== -1) {
+    try {
+      const parsed = JSON.parse(rawMessage.slice(jsonStart)) as {
+        error?: {code?: number; message?: string; status?: string};
+      };
+      if (parsed?.error?.message) {
+        return {
+          message: parsed.error.message,
+          statusCode: typeof parsed.error.code === 'number' ? parsed.error.code : undefined,
+        };
+      }
+    } catch {
+      // Fall through to raw message
+    }
+  }
+
+  return {message: rawMessage};
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  const {message, statusCode} = extractErrorInfo(err);
+  if (statusCode === 503 || statusCode === 504 || statusCode === 429) return true;
+  return /\b(503|504|429|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|ECONNRESET|ETIMEDOUT)\b/i.test(
+    message
+  );
+}
+
+async function withGeminiRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries && isRetryableGeminiError(err)) {
+        const delayMs = 600 * Math.pow(2, attempt);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
+function handleGeminiError(res: Response, err: unknown) {
+  const {message, statusCode} = extractErrorInfo(err);
   console.error('[CareerOS Gemini Error]', message);
 
-  let status = 500;
+  let status = statusCode && statusCode >= 400 && statusCode < 600 ? statusCode : 500;
   if (message.includes('GEMINI_API_KEY is not configured')) {
     status = 503;
   } else if (message.includes('403') || message.includes('PERMISSION_DENIED')) {
     status = 403;
   } else if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
     status = 429;
+  } else if (message.includes('503') || message.includes('UNAVAILABLE')) {
+    status = 503;
+  } else if (message.includes('404') || message.includes('NOT_FOUND')) {
+    status = 404;
   } else if (message.includes('400') || message.includes('API_KEY_INVALID')) {
     status = 400;
   }
@@ -47,14 +101,36 @@ function handleGeminiError(res: Response, err: unknown) {
   res.status(status).json({error: message});
 }
 
-function parseJsonResponse<T>(rawText: string | undefined, fallback: T): T {
-  if (!rawText) return fallback;
-  const trimmed = rawText.trim();
-  try {
-    return JSON.parse(trimmed) as T;
-  } catch {
-    return fallback;
+function parseJsonResponse<T extends Record<string, unknown>>(
+  rawText: string | undefined,
+  defaults: T
+): T {
+  if (!rawText) {
+    throw new Error('The AI model returned an empty response. Please try again.');
   }
+  let trimmed = rawText.trim();
+  if (trimmed.startsWith('```')) {
+    trimmed = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    throw new Error('The AI model returned an unreadable response format. Please try again.');
+  }
+
+  const result: Record<string, unknown> = {...defaults};
+  for (const [key, defaultVal] of Object.entries(defaults)) {
+    const val = parsed[key];
+    if (Array.isArray(defaultVal)) {
+      result[key] = Array.isArray(val) ? val : defaultVal;
+    } else if (typeof defaultVal === 'string') {
+      result[key] = typeof val === 'string' ? val : defaultVal;
+    } else if (val !== undefined) {
+      result[key] = val;
+    }
+  }
+  return result as T;
 }
 
 async function startServer() {
@@ -87,45 +163,47 @@ CANDIDATE SKILLS:
 ${Array.isArray(skills) ? skills.join(', ') : ''}
 
 EXPERIENCE HIGHLIGHTS:
-${Array.isArray(experiences) ? experiences.map((e: {role?: string; company?: string; bullets?: string[]}) => `${e.role} @ ${e.company}: ${(e.bullets || []).join(' | ')}`).join('\n') : ''}`;
+${Array.isArray(experiences) ? experiences.map((e: {role?: string; company?: string; bullets?: unknown}) => `${e?.role || 'Role'} @ ${e?.company || 'Company'}: ${(Array.isArray(e?.bullets) ? e.bullets : []).join(' | ')}`).join('\n') : ''}`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are an executive career strategist. Provide candid, concrete, evidence-based role fit analysis without fluff or buzzwords.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              fitSummary: {
-                type: Type.STRING,
-                description: '2-3 sentence candid assessment of role alignment and positioning.',
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are an executive career strategist. Provide candid, concrete, evidence-based role fit analysis without fluff or buzzwords.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                fitSummary: {
+                  type: Type.STRING,
+                  description: '2-3 sentence candid assessment of role alignment and positioning.',
+                },
+                strengths: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '3 concrete evidence-backed alignment strengths.',
+                },
+                gaps: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '2-3 specific experience or keyword gaps to address.',
+                },
+                recommendedAngle: {
+                  type: Type.STRING,
+                  description: '1 concise positioning thesis to lead with in interviews and cover notes.',
+                },
+                outreachMessage: {
+                  type: Type.STRING,
+                  description: 'A crisp 75-100 word outreach note to a hiring manager.',
+                },
               },
-              strengths: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '3 concrete evidence-backed alignment strengths.',
-              },
-              gaps: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '2-3 specific experience or keyword gaps to address.',
-              },
-              recommendedAngle: {
-                type: Type.STRING,
-                description: '1 concise positioning thesis to lead with in interviews and cover notes.',
-              },
-              outreachMessage: {
-                type: Type.STRING,
-                description: 'A crisp 75-100 word outreach note to a hiring manager.',
-              },
+              required: ['fitSummary', 'strengths', 'gaps', 'recommendedAngle', 'outreachMessage'],
             },
-            required: ['fitSummary', 'strengths', 'gaps', 'recommendedAngle', 'outreachMessage'],
           },
-        },
-      });
+        })
+      );
 
       const parsed = parseJsonResponse(response.text, {
         fitSummary: '',
@@ -164,54 +242,56 @@ CURRENT SKILLS: ${Array.isArray(skills) ? skills.join(', ') : ''}
 EXPERIENCES TO TAILOR:
 ${experienceList
   .map(
-    (e: {id: string; role: string; company: string; bullets: string[]}) =>
-      `[ID: ${e.id}] ${e.role} at ${e.company}\n${e.bullets.map((b, i) => `  - (${i}) ${b}`).join('\n')}`
+    (e: {id?: string; role?: string; company?: string; bullets?: unknown}) =>
+      `[ID: ${e?.id || 'exp'}] ${e?.role || 'Role'} at ${e?.company || 'Company'}\n${(Array.isArray(e?.bullets) ? e.bullets : []).map((b, i) => `  - (${i}) ${b}`).join('\n')}`
   )
   .join('\n\n')}`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a precision technical resume editor. Rewrite summaries and bullets for measurable impact, strong verbs, and natural keyword alignment without inventing false metrics.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              tailoredHeadline: {
-                type: Type.STRING,
-                description: 'Sharp 1-line headline aligned to the target role.',
-              },
-              tailoredSummary: {
-                type: Type.STRING,
-                description: '2-3 sentence executive summary tailored to the target role.',
-              },
-              bulletRewrites: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    experienceId: {type: Type.STRING},
-                    roleLabel: {type: Type.STRING},
-                    original: {type: Type.STRING},
-                    tailored: {type: Type.STRING},
-                    rationale: {type: Type.STRING},
-                  },
-                  required: ['experienceId', 'roleLabel', 'original', 'tailored', 'rationale'],
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a precision technical resume editor. Rewrite summaries and bullets for measurable impact, strong verbs, and natural keyword alignment without inventing false metrics.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                tailoredHeadline: {
+                  type: Type.STRING,
+                  description: 'Sharp 1-line headline aligned to the target role.',
                 },
-                description: '3 to 5 high-leverage bullet rewrites across the candidate experiences.',
+                tailoredSummary: {
+                  type: Type.STRING,
+                  description: '2-3 sentence executive summary tailored to the target role.',
+                },
+                bulletRewrites: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      experienceId: {type: Type.STRING},
+                      roleLabel: {type: Type.STRING},
+                      original: {type: Type.STRING},
+                      tailored: {type: Type.STRING},
+                      rationale: {type: Type.STRING},
+                    },
+                    required: ['experienceId', 'roleLabel', 'original', 'tailored', 'rationale'],
+                  },
+                  description: '3 to 5 high-leverage bullet rewrites across the candidate experiences.',
+                },
+                keywordsToSurface: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '5-8 domain terms from the job description to weave into skills or narrative.',
+                },
               },
-              keywordsToSurface: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '5-8 domain terms from the job description to weave into skills or narrative.',
-              },
+              required: ['tailoredHeadline', 'tailoredSummary', 'bulletRewrites', 'keywordsToSurface'],
             },
-            required: ['tailoredHeadline', 'tailoredSummary', 'bulletRewrites', 'keywordsToSurface'],
           },
-        },
-      });
+        })
+      );
 
       const parsed = parseJsonResponse(response.text, {
         tailoredHeadline: '',
@@ -242,45 +322,47 @@ ${jobDescription || 'Senior engineering / product leadership scope.'}
 CANDIDATE BACKGROUND:
 ${resumeSummary || ''}`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a principal hiring bar-raiser. Generate realistic, high-signal interview questions and clear evaluation criteria.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              briefing: {
-                type: Type.STRING,
-                description: 'Concise 2-sentence overview of what this interview stage tests.',
-              },
-              evaluationFocus: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '3 core competencies the interviewer will probe.',
-              },
-              questions: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: {type: Type.STRING},
-                    category: {type: Type.STRING},
-                    question: {type: Type.STRING},
-                    whatTheyLookFor: {type: Type.STRING},
-                    starOutline: {type: Type.STRING},
-                  },
-                  required: ['id', 'category', 'question', 'whatTheyLookFor', 'starOutline'],
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a principal hiring bar-raiser. Generate realistic, high-signal interview questions and clear evaluation criteria.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                briefing: {
+                  type: Type.STRING,
+                  description: 'Concise 2-sentence overview of what this interview stage tests.',
                 },
-                description: '4 tailored practice questions for this exact role and stage.',
+                evaluationFocus: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '3 core competencies the interviewer will probe.',
+                },
+                questions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: {type: Type.STRING},
+                      category: {type: Type.STRING},
+                      question: {type: Type.STRING},
+                      whatTheyLookFor: {type: Type.STRING},
+                      starOutline: {type: Type.STRING},
+                    },
+                    required: ['id', 'category', 'question', 'whatTheyLookFor', 'starOutline'],
+                  },
+                  description: '4 tailored practice questions for this exact role and stage.',
+                },
               },
+              required: ['briefing', 'evaluationFocus', 'questions'],
             },
-            required: ['briefing', 'evaluationFocus', 'questions'],
           },
-        },
-      });
+        })
+      );
 
       const parsed = parseJsonResponse(response.text, {
         briefing: '',
@@ -312,43 +394,45 @@ ${answer}
 CANDIDATE CONTEXT:
 ${resumeSummary || ''}`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a candid hiring committee coach. Give specific, actionable feedback on clarity, ownership, measurable outcome, and depth.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              verdict: {
-                type: Type.STRING,
-                description: 'Must be one of: Strong, Solid, Needs Work',
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a candid hiring committee coach. Give specific, actionable feedback on clarity, ownership, measurable outcome, and depth.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                verdict: {
+                  type: Type.STRING,
+                  description: 'Must be one of: Strong, Solid, Needs Work',
+                },
+                strengths: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '2-3 things that worked well in the answer.',
+                },
+                improvements: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '2-3 specific gaps or ways to sharpen structure/metrics.',
+                },
+                revisedSample: {
+                  type: Type.STRING,
+                  description: 'A sharper 3-4 sentence rewrite demonstrating higher signal.',
+                },
+                followUpQuestion: {
+                  type: Type.STRING,
+                  description: 'A realistic follow-up probe an interviewer would ask next.',
+                },
               },
-              strengths: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '2-3 things that worked well in the answer.',
-              },
-              improvements: {
-                type: Type.ARRAY,
-                items: {type: Type.STRING},
-                description: '2-3 specific gaps or ways to sharpen structure/metrics.',
-              },
-              revisedSample: {
-                type: Type.STRING,
-                description: 'A sharper 3-4 sentence rewrite demonstrating higher signal.',
-              },
-              followUpQuestion: {
-                type: Type.STRING,
-                description: 'A realistic follow-up probe an interviewer would ask next.',
-              },
+              required: ['verdict', 'strengths', 'improvements', 'revisedSample', 'followUpQuestion'],
             },
-            required: ['verdict', 'strengths', 'improvements', 'revisedSample', 'followUpQuestion'],
           },
-        },
-      });
+        })
+      );
 
       const parsed = parseJsonResponse(response.text, {
         verdict: 'Solid',
@@ -382,45 +466,47 @@ TARGET TOTAL COMP: ${targetComp ? `$${targetComp}` : 'Competitive market rate'}
 CURRENT SKILLS: ${Array.isArray(currentSkills) ? currentSkills.join(', ') : ''}
 BACKGROUND: ${resumeSummary || ''}`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a pragmatic career advisor for senior tech and product professionals. Produce concrete, verifiable milestones instead of vague advice.',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              strategySummary: {
-                type: Type.STRING,
-                description: '2-3 sentence strategic thesis for reaching the target role.',
-              },
-              milestones: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: {type: Type.STRING},
-                    phase: {type: Type.STRING},
-                    category: {type: Type.STRING},
-                    title: {type: Type.STRING},
-                    deliverable: {type: Type.STRING},
-                    timeframe: {type: Type.STRING},
-                  },
-                  required: ['id', 'phase', 'category', 'title', 'deliverable', 'timeframe'],
+      const response = await withGeminiRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: prompt,
+          config: {
+            systemInstruction:
+              'You are a pragmatic career advisor for senior tech and product professionals. Produce concrete, verifiable milestones instead of vague advice.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                strategySummary: {
+                  type: Type.STRING,
+                  description: '2-3 sentence strategic thesis for reaching the target role.',
                 },
-                description: '6 concrete milestones across skill depth, visible proof, and network positioning.',
+                milestones: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: {type: Type.STRING},
+                      phase: {type: Type.STRING},
+                      category: {type: Type.STRING},
+                      title: {type: Type.STRING},
+                      deliverable: {type: Type.STRING},
+                      timeframe: {type: Type.STRING},
+                    },
+                    required: ['id', 'phase', 'category', 'title', 'deliverable', 'timeframe'],
+                  },
+                  description: '6 concrete milestones across skill depth, visible proof, and network positioning.',
+                },
+                compensationNote: {
+                  type: Type.STRING,
+                  description: 'Concise guidance on positioning and compensation levers for this transition.',
+                },
               },
-              compensationNote: {
-                type: Type.STRING,
-                description: 'Concise guidance on positioning and compensation levers for this transition.',
-              },
+              required: ['strategySummary', 'milestones', 'compensationNote'],
             },
-            required: ['strategySummary', 'milestones', 'compensationNote'],
           },
-        },
-      });
+        })
+      );
 
       const parsed = parseJsonResponse(response.text, {
         strategySummary: '',
@@ -444,7 +530,11 @@ BACKGROUND: ${resumeSummary || ''}`;
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
       app.use(express.static(distPath));
-      app.get('*', (_req: Request, res: Response) => {
+      app.get('*', (req: Request, res: Response) => {
+        if (req.path.startsWith('/api/')) {
+          res.status(404).json({error: 'API route not found.'});
+          return;
+        }
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }

@@ -74,12 +74,26 @@ export function buildProfileCorpus(profile: ResumeProfile): string {
     .toLowerCase();
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function containsTerm(text: string, term: string): boolean {
+  const normalized = term.trim().toLowerCase();
+  if (!normalized) return false;
+  const pattern = new RegExp(
+    `(?:^|[^a-z0-9])${escapeRegExp(normalized)}(?:$|[^a-z0-9])`,
+    'i'
+  );
+  return pattern.test(text);
+}
+
 export function extractJobKeywords(jobDescription: string, roleTitle: string): string[] {
   const source = `${roleTitle} ${jobDescription}`.toLowerCase();
   const found: string[] = [];
 
   for (const term of DOMAIN_TERMS) {
-    if (source.includes(term) && !found.includes(term)) {
+    if (containsTerm(source, term) && !found.includes(term)) {
       found.push(term);
     }
   }
@@ -113,7 +127,7 @@ export function computeRoleFitMetrics(
   const missingTerms: string[] = [];
 
   for (const kw of keywords) {
-    if (corpus.includes(kw.toLowerCase())) {
+    if (containsTerm(corpus, kw)) {
       matchedTerms.push(kw);
     } else {
       missingTerms.push(kw);
